@@ -2,7 +2,13 @@
 # Shared config for DEMO3 paper reproduction (arXiv 2503.01837). Sourced by the other scripts.
 # Everything runs inside WSL2 Ubuntu-22.04.
 
-REPO_DIR=${REPO_DIR:-/root/demo3}
+# DEMO3 source tree: the repo this folder lives in (demo3-adaptive-sampling), or else a standalone
+# upstream clone at /root/demo3. Override with REPO_DIR=...
+_PIPELINE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -z "${REPO_DIR:-}" ]]; then
+  if [[ -f "$_PIPELINE_ROOT/../demo3/train.py" ]]; then REPO_DIR="$(cd "$_PIPELINE_ROOT/.." && pwd)"
+  else REPO_DIR=/root/demo3; fi
+fi
 ENV_DIR=${ENV_DIR:-/root/envs}
 WORK_ROOT=${WORK_ROOT:-/root/demo3-runs}       # logs, demos, expert checkpoints (ext4, fast)
 DEMO_DIR=${DEMO_DIR:-$WORK_ROOT/demos}

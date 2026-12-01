@@ -3,6 +3,29 @@
 *Multi-Stage Manipulation with Demonstration-Augmented Reward, Policy, and World Model Learning* (López Escoriza et al., ICML 2025).
 Official code: https://github.com/adrialopezescoriza/demo3 (built on TD-MPC2).
 
+## Using this folder inside demo3-adaptive-sampling
+
+These scripts run the DEMO3 source in the repo root (`../demo3`, with the ManiSkill 3.0.1 port).
+Outside this repo they fall back to an upstream clone at `/root/demo3`. Override with `REPO_DIR=...`.
+
+```bash
+# inside WSL; clone onto the Linux filesystem (faster than /mnt/c, and no CRLF issues)
+git clone -b vivek/wsl-pipeline https://github.com/shilpitha-03/demo3-adaptive-sampling.git /root/demo3-adaptive-sampling
+cd /root/demo3-adaptive-sampling/wsl-pipeline
+bash setup_wsl.sh            # builds the envs and applies the patches below to ../demo3 (idempotent)
+bash scripts/train.sh mw-assembly demo3 1
+```
+
+`setup_wsl.sh` edits tracked files under `demo3/`, so `git status` there shows them as modified.
+One extra patch is needed on top of this repo's code: its `WorldModel.to()` sets the Ensemble
+template's meta params to `None`. With tensordict 0.14 that breaks every forward pass (`KeyError: 'weight'`).
+The `Ensemble._apply` patch already handles the meta template, so `patch_repo.py` turns that loop off.
+Verified 2026-12-01 on the repo code with these patches: expert checkpoint loads and evaluates the
+same as on upstream, and short DEMO3 (Meta-World) and TD-MPC2 (Robosuite) runs complete, with
+tensordict 0.14.3 (this pipeline's envs). Not verified with the tensordict 0.6.2 / torch 2.14 env from `SETUP.md`.
+That env doesn't run these patches unless `setup_wsl.sh` is run against it.
+The humanoid tasks (`ms-humanoid-*`) were removed from this repo's `maniskill_stages.py`, so they are unavailable here.
+
 ## Status on this machine (verified 2026-11-30)
 
 | Domain | Status |
@@ -23,7 +46,7 @@ Paths are relative to `/root/demo3-runs/` in WSL.
 
 | Where | What |
 |---|---|
-| WSL `Ubuntu-22.04`, `/root/demo3` | Official repo, upstream `main` + local patches (see "Repo patches" below) |
+| `../demo3` (this repo) or WSL `/root/demo3` | DEMO3 source + local patches (see "Repo patches" below) |
 | WSL `/root/envs/demo3` | ManiSkill3 (`3.0.0b18`, SAPIEN `3.0.0b1`) + Meta-World, MuJoCo 2.3.7 |
 | WSL `/root/envs/demo3-robosuite` | Robosuite 1.4.1, MuJoCo 3.1.5 (incompatible with Meta-World, as upstream) |
 | WSL `/root/demo3-runs/` | All outputs: `experts/`, `demos/`, `logs/<task>-semi/<seed>/<method>/`, `*.log` |
@@ -31,7 +54,7 @@ Paths are relative to `/root/demo3-runs/` in WSL.
 | `scripts/` | Pipeline scripts below. `common.sh` holds the paper's task list, demo counts and step budgets |
 
 Everything runs inside WSL. Windows Smart App Control blocks unsigned Python on the host, and ManiSkill doesn't support Windows anyway.
-From PowerShell, open a shell with `wsl -d Ubuntu-22.04 -u root`, then `cd /mnt/c/Users/nvive/OneDrive/Desktop/RL_Project`.
+From PowerShell, open a shell with `wsl -d Ubuntu-22.04 -u root`, then `cd` into this `wsl-pipeline/` folder. All commands below run from there.
 
 ## Pipeline (same as the paper)
 
@@ -96,5 +119,5 @@ LaNE, the paper's third baseline, lives in a separate repo (github.com/PhilipZRH
 - **GPU faults.** Even with driver 621.40, this laptop GPU logs NVIDIA event 153 roughly every 1–2 h of sustained load. The training process then crashes or hangs. `scripts/watchdog.sh` handles both automatically.
 - **Meta-World replay memory.** One 224×224 frame is about 150 KB per step, so 150k steps take about 23 GB, more than WSL's default ~15 GB. `train.sh` therefore defaults to 60k for Meta-World and 150k elsewhere. Override with `BUFFER_SIZE=...`, after raising WSL's memory (next item).
 - **Model size.** The repo's config gives about 11.5M parameters (5 Q-functions, plus a separate encoder per camera), not the paper's quoted 5.4M. Upstream defaults are left as they are.
-- **WSL memory.** WSL defaults to half the host RAM (about 15 GB). To give it more, create `C:\Users\nvive\.wslconfig` containing `[wsl2]`, `memory=26GB`, `swap=16GB`, then run `wsl --shutdown`.
+- **WSL memory.** WSL defaults to half the host RAM (about 15 GB). To give it more, create `%USERPROFILE%\.wslconfig` containing `[wsl2]`, `memory=26GB`, `swap=16GB`, then run `wsl --shutdown`.
 - **Compute.** The paper reports about 5 h per 100k steps on an RTX 3090. The full grid (16 tasks × 3 methods × 5 seeds) is not realistic on one laptop GPU. Start with one task and seed per domain.

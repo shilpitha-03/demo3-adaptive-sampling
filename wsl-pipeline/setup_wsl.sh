@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # DEMO3 (arXiv 2503.01837) environment setup for WSL2 Ubuntu 22.04 + RTX 50-series (Blackwell, needs torch cu128).
-# Idempotent: safe to re-run. Run from Windows with:
-#   wsl -d Ubuntu-22.04 -u root -- bash /mnt/c/Users/nvive/OneDrive/Desktop/RL_Project/setup_wsl.sh
+# Idempotent: safe to re-run. Run inside WSL from the repo root:
+#   bash wsl-pipeline/setup_wsl.sh
+# Patches the DEMO3 source of the repo this folder lives in; outside that repo it clones
+# upstream DEMO3 into /root/demo3 instead. Override with REPO_DIR=...
 set -euo pipefail
 
-REPO_DIR=${REPO_DIR:-/root/demo3}
+HERE="$(cd "$(dirname "$0")" && pwd)"
+if [[ -z "${REPO_DIR:-}" ]]; then
+  if [[ -f "$HERE/../demo3/train.py" ]]; then REPO_DIR="$(cd "$HERE/.." && pwd)"; else REPO_DIR=/root/demo3; fi
+fi
+echo ">>> DEMO3 source: $REPO_DIR"
 ENV_DIR=${ENV_DIR:-/root/envs}
 TORCH_INDEX=https://download.pytorch.org/whl/cu128
 TORCH_PKGS="torch==2.11.0 torchvision==0.26.0"
@@ -25,7 +31,8 @@ if [ ! -d "$REPO_DIR/.git" ]; then git clone https://github.com/adrialopezescori
 # Patch: Ensemble keeps a meta-device template module; torch>=2.5 refuses .to() on meta tensors.
 python3 - "$REPO_DIR/demo3/common/layers.py" <<'PY'
 import sys, re
-p = sys.argv[1]; s = open(p).read()
+p = sys.argv[1]; raw = open(p, newline="").read()
+crlf = "\r\n" in raw; s = raw.replace("\r\n", "\n")  # Windows checkouts use CRLF
 if "_apply(self, fn" not in s:
     anchor = '    def __repr__(self):\n        return "Vectorized " + self._repr'
     patch = '''    def _apply(self, fn, *args, **kwargs):
@@ -40,7 +47,8 @@ if "_apply(self, fn" not in s:
 
 '''
     assert anchor in s, "layers.py changed upstream; patch manually"
-    open(p, "w").write(s.replace(anchor, patch + anchor, 1)); print("patched layers.py")
+    s = s.replace(anchor, patch + anchor, 1)
+    open(p, "w", newline="").write(s.replace("\n", "\r\n") if crlf else s); print("patched layers.py")
 else:
     print("layers.py already patched")
 PY

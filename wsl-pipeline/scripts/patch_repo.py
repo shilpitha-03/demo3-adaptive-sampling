@@ -20,6 +20,12 @@
    the beta*tanh(delta) shaping). With use_reward=true a stage's discriminator output is used
    once it has received its first update. Default (false) keeps upstream behaviour.
 
+4) world_model.py (shared demo3-adaptive-sampling repo only): WorldModel.to() there sets the
+   Ensemble template's meta parameters to None before moving to the GPU. With tensordict 0.14
+   that breaks every forward pass (KeyError: 'weight' in to_module). The Ensemble._apply patch
+   in setup_wsl.sh already keeps the meta template off .to(), so that loop is switched off when
+   the _apply patch is present. No-op on upstream DEMO3, which has no such loop.
+
 Usage: python scripts/patch_repo.py /root/demo3
 """
 import sys
@@ -32,7 +38,10 @@ MARK = "# [warm-start patch]"
 def apply(path, edits):
     """edits: list of (old, new). Skipped when `new` is already present."""
     p = repo / path
-    s = p.read_text()
+    with open(p, newline="") as f:
+        raw = f.read()
+    crlf = "\r\n" in raw  # a Windows checkout has CRLF endings; anchors below use \n
+    s = raw.replace("\r\n", "\n")
     changed = False
     for old, new in edits:
         if new in s:
@@ -42,7 +51,8 @@ def apply(path, edits):
         changed = True
         print(f"patched {path}: {old.strip().splitlines()[0][:60]}")
     if changed:
-        p.write_text(s)
+        with open(p, "w", newline="") as f:
+            f.write(s.replace("\n", "\r\n") if crlf else s)
 
 
 # ---- 1) evaluate.py per-env info split -------------------------------------------------------
@@ -118,3 +128,19 @@ apply("common/discriminator.py", [
      '            if self._cfg.get("use_reward", False):  # [disc-reward opt-in patch]\n'
      '                self.trained[stage_idx] = True\n'),
 ])
+
+# ---- 4) shared repo: meta-param nulling in WorldModel.to() conflicts with tensordict 0.14 -------
+NULL_LOOP = (
+    "        for module in self.modules():\n"
+    "            for name, param in list(module._parameters.items()):\n"
+    "                if param is not None and param.is_meta:\n"
+    "                    module._parameters[name] = None\n"
+)
+wm = (repo / "common/world_model.py").read_text().replace("\r\n", "\n")
+layers = (repo / "common/layers.py").read_text().replace("\r\n", "\n")
+if NULL_LOOP in wm and "def _apply(self, fn" in layers:
+    apply("common/world_model.py", [(
+        NULL_LOOP,
+        "        # [meta-null patch] Ensemble._apply (layers.py) already keeps the meta template off .to();\n"
+        "        # nulling its params here breaks tensordict>=0.14 to_module (KeyError: 'weight').\n",
+    )])

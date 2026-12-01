@@ -71,7 +71,7 @@ def plot(paths, out):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("logs", nargs="+")
-    ap.add_argument("--out", default="/mnt/c/Users/nvive/OneDrive/Desktop/RL_Project/progress.png")
+    ap.add_argument("--out", default=str(Path(__file__).resolve().parent.parent / "progress.png"))
     ap.add_argument("--watch", type=int, default=0, help="re-plot every N seconds")
     a = ap.parse_args()
     while True:

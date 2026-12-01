@@ -9,7 +9,9 @@ Add-Type -Namespace Win32 -Name Power -MemberDefinition @'
 $ES_CONTINUOUS = [uint32]"0x80000000"; $ES_SYSTEM_REQUIRED = [uint32]"0x00000001"
 [void][Win32.Power]::SetThreadExecutionState($ES_CONTINUOUS -bor $ES_SYSTEM_REQUIRED)
 try {
-    wsl -d Ubuntu-22.04 -u root -- bash -lc "cd /mnt/c/Users/nvive/OneDrive/Desktop/RL_Project && $Command"
+    # Run from this folder (wsl-pipeline/), wherever the repo is checked out on Windows.
+    $here = (wsl -d Ubuntu-22.04 -u root -- wslpath -a ($PSScriptRoot -replace '\\', '/')).Trim()
+    wsl -d Ubuntu-22.04 -u root -- bash -lc "cd '$here' && $Command"
 } finally {
     [void][Win32.Power]::SetThreadExecutionState($ES_CONTINUOUS)
 }
