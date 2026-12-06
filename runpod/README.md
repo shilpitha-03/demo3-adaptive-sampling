@@ -32,8 +32,8 @@ scp -P $P /tmp/demo3.bundle $H:/workspace/
 ssh -p $P $H git clone -b $BR /workspace/demo3.bundle /workspace/demo3/repo
 # ManiSkill demos:
 scp -P $P ~/Documents/demo3/demos/authors-teacher/stack-cube-rgb-25.pkl $H:/workspace/demo3/demos/authors-teacher/
-# dVRK demos:
-scp -P $P ~/Documents/demo3/demos/surrol/peg-transfer-rgb-25.pkl $H:/workspace/demo3/demos/surrol/
+# dVRK demos (the state file is only needed by the CPU tests):
+scp -P $P ~/Documents/demo3/demos/surrol/peg-transfer-{rgb,state}-25.pkl $H:/workspace/demo3/demos/surrol/
 ```
 
 The bundle must contain `runpod/`. Once this PR is merged into the branch, it will.
