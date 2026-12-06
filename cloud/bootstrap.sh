@@ -25,7 +25,18 @@ mkdir -p "$WORK" "$DEMO_DIR"
 log "host: $(hostname), pod ${RUNPOD_POD_ID:-?}, $(nproc) CPUs"
 log "memory limit: $(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo n/a), MemTotal: $(awk '/MemTotal/ {printf "%.0f GB", $2/1e6}' /proc/meminfo)"
 log "disk: $(df -h / | awk 'NR==2 {print $4 " free of " $2}')"
-nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader || die "nvidia-smi failed"
+log "CUDA diagnostics"
+NVSMI_RC=0; NVSMI_OUT=$(nvidia-smi 2>&1) || NVSMI_RC=$?
+echo "$NVSMI_OUT" | sed 's/^/    /'
+log "nvidia-smi exit code: $NVSMI_RC"
+cat /proc/driver/nvidia/version 2>&1 | sed 's/^/    /' || true
+ls -l /dev/nvidia* 2>&1 | sed 's/^/    /' || true
+if [ -e /dev/nvidia-uvm ]; then log "/dev/nvidia-uvm present (nvidia_uvm loaded)"; UVM=1
+else log "/dev/nvidia-uvm MISSING (nvidia_uvm not loaded on the host)"; UVM=0; fi
+log "CUDA / library env:"
+env | grep -i -E "cuda|ld_library" | grep -v -i -E "token|key|secret|pass" | sort | sed 's/^/    /' || true
+[ "$NVSMI_RC" = 0 ] && [ "$UVM" = 1 ] || die "BAD HOST: nvidia-smi exit $NVSMI_RC, /dev/nvidia-uvm present=$UVM"
+
 log "NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:-unset}"
 [ -n "${RUNPOD_API_KEY:-}" ] && log "pod-scoped RUNPOD_API_KEY present (self-delete possible)" \
   || log "WARNING: no RUNPOD_API_KEY in the pod env; self-delete will fail"
@@ -86,17 +97,39 @@ if ! diff -q "$WORK/pip_lock.txt" "$WORK/pip_installed.txt" > /dev/null; then
   diff "$WORK/pip_lock.txt" "$WORK/pip_installed.txt" | head -20
   die "installed packages differ from cloud/requirements.lock"
 fi
-"$PY" - <<'EOF' || die "package versions / CUDA check failed"
+"$PY" - <<'EOF' || die "package versions check failed"
 import torch, mani_skill, tensordict, torchrl, gymnasium, sapien, sys
 v = (torch.__version__, mani_skill.__version__, tensordict.__version__, torchrl.__version__,
      gymnasium.__version__, sapien.__version__, sys.version.split()[0])
 want = ("2.14.1+cu130", "3.0.1", "0.6.2", "0.6.0", "1.4.0", "3.0.3", "3.10.22")
 print("    torch, mani_skill, tensordict, torchrl, gymnasium, sapien, python:", *v)
 assert v == want, f"expected {want}"
-assert torch.cuda.is_available(), "torch.cuda.is_available() is False (driver too old for CUDA 13?)"
+EOF
+
+# ---- 3b. torch CUDA check (diagnostics printed at the top) (fallback: drop the image's CUDA env vars) --------
+cuda_check() {
+  "$PY" - <<'EOF'
+import torch
+ok = torch.cuda.is_available()
+print("    torch.cuda.is_available():", ok, "| device count:", torch.cuda.device_count())
+assert ok
 x = torch.randn(256, 256, device="cuda"); assert torch.isfinite(x @ x).all()
 print("    CUDA OK:", torch.cuda.get_device_name(0), "| torch.version.cuda", torch.version.cuda)
 EOF
+}
+CUDA_ENV_VARS="LD_LIBRARY_PATH LIBRARY_PATH CUDA_HOME CUDA_PATH CUDA_VERSION CUDA_ROOT CUDNN_VERSION NV_CUDA_LIB_VERSION NV_LIBCUBLAS_VERSION NV_LIBNCCL_PACKAGE_VERSION NV_CUDA_CUDART_VERSION"
+if cuda_check; then
+  log "torch CUDA check OK with the image's env"
+else
+  log "torch CUDA check FAILED with the image's env; retrying with $CUDA_ENV_VARS unset"
+  for v in $CUDA_ENV_VARS; do unset "$v"; done
+  if cuda_check; then
+    log "torch CUDA check OK after unsetting the CUDA env vars (run_seed.sh will unset them too)"
+    echo "$CUDA_ENV_VARS" > "$WORK/.unset_cuda_env"
+  else
+    die "GOOD HOST CUDA FAIL: nvidia-smi and /dev/nvidia-uvm OK, but torch still sees no GPU"
+  fi
+fi
 
 # ---- 4. repo (already cloned with GH_TOKEN by cloud/pod_start.sh) and demo ------------------------
 git -C "$REPO_DIR" rev-parse HEAD > /dev/null || die "$REPO_DIR is not a git clone"

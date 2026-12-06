@@ -62,6 +62,7 @@ if [ ! -e "$WORK/.bootstrap_ok" ]; then
     exit 1
   fi
 fi
+[ -s "$WORK/.unset_cuda_env" ] && for v in $(cat "$WORK/.unset_cuda_env"); do unset "$v"; done  # see bootstrap 3b
 export VK_ICD_FILENAMES=/etc/vulkan/icd.d/nvidia_icd.json
 export VK_DRIVER_FILES=$VK_ICD_FILENAMES
 export CUDA_VISIBLE_DEVICES=0
