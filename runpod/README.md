@@ -9,7 +9,12 @@ This lets anyone on the project run the same training jobs on rented Runpod GPUs
 
 The envs are pinned to the exact pip versions of the laptops that produced the existing results (`requirements-demo3*.txt`, Python 3.10, PyTorch 2.14.1 + CUDA 13.0). The training code and command don't change. Only the wrapper does: no `systemd-inhibit`, because a pod never sleeps.
 
-> **Status:** the scripts were written on 2026-12-06 and haven't run on a real pod yet. The first person to use them should run the smoke test (step 4) before any 300k run and report what breaks.
+> **Status:** used on 2026-12-06 for the dVRK runs on 8 RTX 4090 Secure pods: setup, tests and smoke test passed. The ManiSkill path (`setup.sh maniskill`) hasn't run on a pod yet, so run the smoke test (step 4) first.
+>
+> **Lessons from that run:**
+> - Pods often have only about 14–16 usable CPU cores, so a 4090 trains at about laptop speed. Runpod's speedup comes from running many pods in parallel.
+> - On network storage, starting a run takes about 6 minutes, so allow at least 20 minutes before treating it as stalled.
+> - The Runpod image ships `systemd-inhibit` without systemd, so don't use it there.
 
 **Comparability:** a Runpod GPU is a different machine. Within one experiment, keep each comparison on one GPU type: every seed of every arm on the same pod type, or at least whole seed pairs. Record the GPU in the results commit, as for laptop runs.
 
@@ -19,7 +24,7 @@ The envs are pinned to the exact pip versions of the laptops that produced the e
 - **CUDA:** under Filters → CUDA version, choose **13.0 or newer**.
 - **Template:** any Ubuntu 22.04 template with SSH (for example "Runpod PyTorch"). The setup builds its own env.
 - **Environment variable:** `NVIDIA_DRIVER_CAPABILITIES=all`. **This is required.** Without it there's no Vulkan, so ManiSkill can't render, and no EGL, so SurRoL falls back to the CPU.
-- **Disk:** container disk 30 GB; volume `/workspace` 80 GB. The volume holds the envs, checkpoints and logs.
+- **Disk:** container disk **40 GB**, which holds the conda envs. Volume `/workspace`: 80 GB, which holds code, demos, checkpoints and logs. `setup.sh` puts the envs on the container disk on purpose: `/workspace` is often network storage, where the install took over 85 minutes instead of about 10.
 - **SSH:** add your public key in Runpod settings and expose TCP port 22. Take the IP and port from the pod's **Connect** tab.
 
 ## 2. Copy the code and demos (from your laptop; the repo is private, so no token goes on the pod)

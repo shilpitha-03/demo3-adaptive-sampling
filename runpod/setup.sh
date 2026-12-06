@@ -3,15 +3,19 @@
 #   bash runpod/setup.sh maniskill     # env demo3       (ms-stack-cube-semi, sampler arms 1-3)
 #   bash runpod/setup.sh dvrk          # env demo3-dvrk  (surrol-peg-transfer-semi; needs branch dvrk)
 # Expects the repo at /workspace/demo3/repo (or /workspace/demo3/dvrk for dvrk) and the demo
-# pickle uploaded to /workspace/demo3/demos/... (see runpod/README.md). Everything lives on the
-# /workspace volume; ~/Documents/demo3 and ~/miniforge3 are symlinks to it, so the paths in the
-# run guides work unchanged. Pod template needs NVIDIA_DRIVER_CAPABILITIES=all (GPU rendering).
+# pickle uploaded to /workspace/demo3/demos/... (see runpod/README.md). Code, demos and runs live
+# on the /workspace volume (~/Documents/demo3 -> /workspace/demo3). The conda envs go on the
+# container's local disk (CONDA_DIR, default /opt/miniforge3; ~/miniforge3 -> it): on many pods
+# /workspace is network storage, where installing ~5 GB of small files took 85+ min instead of
+# ~10, and starting 16 simulators from it took ~6 min. Pod template needs
+# NVIDIA_DRIVER_CAPABILITIES=all (GPU rendering) and a container disk of >= 40 GB.
 set -euo pipefail
 TASK=${1:?usage: bash runpod/setup.sh maniskill|dvrk}
 W=/workspace
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 HERE=$REPO/runpod
 SURROL_COMMIT=a903fa6de40b41e1cad12ddd2d4a6758ec78e817
+CONDA_DIR=${CONDA_DIR:-/opt/miniforge3}
 case $TASK in
   maniskill) ENV=demo3; DEMO=$W/demo3/demos/authors-teacher/stack-cube-rgb-25.pkl
              DEMO_MD5=9d2bc201b109bfb856bbd6cac1f4d81c ;;
@@ -50,13 +54,13 @@ say "paths"
 mkdir -p "$HOME/Documents" $W/demo3/runs
 [ -e "$HOME/Documents/demo3" ] || ln -s $W/demo3 "$HOME/Documents/demo3"
 
-say "miniforge + conda env $ENV (python 3.10, pinned like the laptops)"
-if [ ! -x $W/miniforge3/bin/conda ]; then
+say "miniforge in $CONDA_DIR + conda env $ENV (python 3.10, pinned like the laptops)"
+if [ ! -x $CONDA_DIR/bin/conda ]; then
   wget -q https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh -O /tmp/mf.sh
-  bash /tmp/mf.sh -b -p $W/miniforge3
+  bash /tmp/mf.sh -b -p $CONDA_DIR
 fi
-[ -e "$HOME/miniforge3" ] || ln -s $W/miniforge3 "$HOME/miniforge3"
-source $W/miniforge3/etc/profile.d/conda.sh
+ln -sfn $CONDA_DIR "$HOME/miniforge3"
+source $CONDA_DIR/etc/profile.d/conda.sh
 if ! conda env list | grep -q "^demo3 "; then
   conda create -y -q -n demo3 python=3.10
   conda run -n demo3 pip install -q --extra-index-url https://download.pytorch.org/whl/cu130 \
