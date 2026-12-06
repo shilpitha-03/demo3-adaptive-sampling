@@ -22,11 +22,13 @@ log_in_run_dir: false # true: work_dir (CSVs, models/) = hydra.run.dir instead o
 demo_sampling_ratio: 0.5 # Demonstration sampling ratio
 sampler: uniform # demo half of each batch: uniform (original EnsembleBuffer) | fixed | adaptive (storage/stage_sampler.py)
 stage_sampler: # only used when sampler != uniform
-    success_share: 0.25 # weight of sampling stage 3 (success)
+    success_share: 0.25 # weight of sampling stage 3 (success); 'floor' (adaptive only): demo success chunks n3 = clip(round(floor_max - 128*s_on), floor_min, floor_max), s_on = online success share
     lam: 0.3 # mix with uniform over stages 0..2
     eps: 0.05 # floor added to (1 - p_k)
     window: 64 # training episodes used for p_k (<= train_stats_window)
     prior: 0.5 # p_k when undefined
+    floor_max: 97 # success_share=floor: n3 when the online buffer has no success chunks (~natural 76% of 128)
+    floor_min: 32 # success_share=floor: lowest n3 (= the fixed arm's 25%)
 policy_pretraining: true
 use_demos: ???
 seed_scheduler: false

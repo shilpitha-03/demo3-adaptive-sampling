@@ -19,6 +19,15 @@ Weights over stages {0..K} (K = n_stages):
             q_k = lam/K + (1 - lam) f_k / sum(f),  w_k = (1 - success_share) q_k
   p_k = P(reach k+1 | reached k) over the last `window` training episodes (prior if
   undefined). Fixed weights are used until `window` episodes exist.
+  adaptive with success_share=floor (arm 3, final design):
+            s_on = fraction of valid ONLINE chunk starts whose sampling stage is K,
+                   recomputed at every set_pass_rates() call (every ~1,600 env steps);
+            n3 = clip(round(floor_max - n_slices * s_on), floor_min, floor_max) demo chunks of
+                 stage K per batch, drawn exactly (128 slices: floor_max 97, floor_min 32);
+            the other n_slices - n3 go to stages 0..K-1 by Multinomial over
+            q_k = lam/K + (1 - lam) f_k / sum(f), f_k = (1 - p_k) + eps (lam = 0 for arm 3).
+            Logged w_K = n3 / n_slices, w_k = (1 - w_K) q_k.
+            Until `window` episodes exist: natural proportions (what uniform sampling gives).
 """
 import warnings
 
@@ -64,6 +73,41 @@ def adaptive_weights(p, success_share=0.25, lam=0.3, eps=0.05):
     return np.concatenate([(1.0 - success_share) * q, [success_share]])
 
 
+def floor_n3(s_on, n_slices=128, floor_max=97, floor_min=32):
+    """Demo success chunks per batch: clip(round(floor_max - n_slices * s_on), floor_min, floor_max).
+    round = half up."""
+    return int(np.clip(np.floor(floor_max - n_slices * float(s_on) + 0.5), floor_min, floor_max))
+
+
+def success_share_of_starts(reward, episode, H1, K):
+    """Fraction of valid chunk starts whose sampling stage is K, for a buffer's stored rows.
+
+    reward: stage labels (NaN on reset rows), episode: episode id, both in storage order.
+    Rows of one episode are put back in time order if the ring buffer wrapped inside it.
+    A chunk start is valid if H1 rows of the same episode follow it (including itself).
+    Returns (share, number of valid starts)."""
+    reward = np.asarray(reward, dtype=float)
+    episode = np.asarray(episode)
+    if len(reward) == 0:
+        return 0.0, 0
+    lab = np.where(np.isnan(reward), -1, reward).astype(np.int64)
+    order = np.argsort(episode, kind="stable")
+    ep_sorted = episode[order]
+    cuts = np.flatnonzero(np.diff(ep_sorted)) + 1
+    n_valid = n_succ = 0
+    for rows in np.split(order, cuts):
+        gap = np.flatnonzero(np.diff(rows) != 1)
+        if len(gap):  # wrapped: the block at the end of storage is earlier in time
+            rows = np.concatenate([rows[gap[0] + 1:], rows[:gap[0] + 1]])
+        m = len(rows) - H1 + 1
+        if m <= 0:
+            continue
+        st = np.asarray(relabel_episode(lab[rows]))[:m]
+        n_valid += m
+        n_succ += int((np.minimum(st, K) == K).sum())
+    return (n_succ / n_valid if n_valid else 0.0), n_valid
+
+
 def redistribute_empty(w, sizes):
     """Give the weight of empty stages to the non-empty ones, proportionally."""
     w = np.asarray(w, dtype=float)
@@ -83,7 +127,11 @@ class StageAwareBuffer(EnsembleBuffer):
         self.mode = cfg.sampler
         assert self.mode in ("fixed", "adaptive"), f"unknown sampler {self.mode}"
         sc = cfg.stage_sampler
-        self.success_share = float(getattr(sc, "success_share", 0.25))
+        ss = getattr(sc, "success_share", 0.25)
+        self.floor = self.mode == "adaptive" and str(ss) == "floor"
+        self.success_share = None if str(ss) == "floor" else float(ss)
+        self.floor_max = int(getattr(sc, "floor_max", 97))
+        self.floor_min = int(getattr(sc, "floor_min", 32))
         self.lam = float(getattr(sc, "lam", 0.3))
         self.eps = float(getattr(sc, "eps", 0.05))
         self.window = int(getattr(sc, "window", 64))
@@ -93,11 +141,15 @@ class StageAwareBuffer(EnsembleBuffer):
         self._H1 = int(cfg.horizon) + 1
         self._n_slices = int(self._offline_buffer.cfg.batch_size)
         self._build_index()
+        if self.floor:
+            assert self.bucket_sizes[self._K] > 0, "success_share=floor needs demo success chunks"
+            assert 0 <= self.floor_min <= self.floor_max <= self._n_slices
+        self._s_on, self._n_on_starts, self._n3 = 0.0, 0, None
 
         self._p = np.full(self._K, self.prior)
         self._n_ep_seen = 0
         self._warned = set()
-        self._set_weights(np.full(self._K + 1, 1.0 / (self._K + 1)))
+        self._set_weights(self.natural_weights() if self.floor else np.full(self._K + 1, 1.0 / (self._K + 1)))
         self._hist = np.zeros(self._K + 1, dtype=np.int64)  # since last metrics call
         self._draws = np.zeros(self._K + 1, dtype=np.int64)  # cumulative
 
@@ -140,14 +192,40 @@ class StageAwareBuffer(EnsembleBuffer):
         """Called by the trainer after each finished batch of training episodes."""
         self._p = np.nan_to_num(np.asarray(p, dtype=float), nan=self.prior)
         self._n_ep_seen = int(n_episodes)
-        if self.mode == "adaptive" and self._n_ep_seen >= self.window:
+        if self.floor:
+            self._s_on, self._n_on_starts = self.online_success_share()
+            if self._n_ep_seen >= self.window:
+                self._n3 = floor_n3(self._s_on, self._n_slices, self.floor_max, self.floor_min)
+                w = adaptive_weights(self._p, self._n3 / self._n_slices, self.lam, self.eps)
+                self._set_weights(w)
+                rest = redistribute_empty(w[: self._K], self.bucket_sizes[: self._K])
+                self._w_rest_t = torch.as_tensor(rest, dtype=torch.float)
+            else:  # warmup: natural proportions, all 128 by Multinomial
+                self._n3 = None
+                self._set_weights(self.natural_weights())
+        elif self.mode == "adaptive" and self._n_ep_seen >= self.window:
             self._set_weights(adaptive_weights(self._p, self.success_share, self.lam, self.eps))
         else:
             self._set_weights(np.full(self._K + 1, 1.0 / (self._K + 1)))
 
+    def online_success_share(self):
+        """(s_on, n valid online chunk starts): share of online chunk starts at the success stage."""
+        if not hasattr(self, "_buffer"):
+            return 0.0, 0
+        rb = self._buffer
+        n = len(rb)
+        data = rb._storage._storage
+        reward = data["reward"][:n].reshape(-1).float().cpu().numpy()
+        episode = data["episode"][:n].reshape(-1).cpu().numpy()
+        return success_share_of_starts(reward, episode, self._H1, self._K)
+
     def sample_demo_indices(self):
         """Storage row indices of the demo half, slice-major (n_slices * (H+1),) + chunk stages."""
-        stages = torch.multinomial(self._w_t, self._n_slices, replacement=True)
+        if self.floor and self._n3 is not None:  # exactly n3 success chunks, the rest by weight
+            rest = torch.multinomial(self._w_rest_t, self._n_slices - self._n3, replacement=True)
+            stages = torch.cat([torch.full((self._n3,), self._K, dtype=torch.long), rest])
+        else:
+            stages = torch.multinomial(self._w_t, self._n_slices, replacement=True)
         starts = torch.empty(self._n_slices, dtype=torch.long)
         for k in range(self._K + 1):
             m = stages == k
@@ -186,5 +264,9 @@ class StageAwareBuffer(EnsembleBuffer):
             out[f"sampler_reuse{k}"] = float(self._draws[k] / max(1, self.bucket_sizes[k]))
         for k in range(self._K):
             out[f"sampler_p{k}"] = float(self._p[k])
+        if self.floor:  # extra columns only for success_share=floor
+            out["sampler_s_on"] = float(self._s_on)
+            out["sampler_n_on_starts"] = int(self._n_on_starts)
+            out["sampler_n3"] = float(self._n3 if self._n3 is not None else self._n_slices * self.w_eff[self._K])
         self._hist[:] = 0
         return out
