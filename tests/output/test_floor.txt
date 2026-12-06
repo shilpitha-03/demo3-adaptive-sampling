@@ -1,0 +1,50 @@
+/home/shilpitha/miniforge3/envs/demo3/lib/python3.10/site-packages/torchrl/data/replay_buffers/samplers.py:37: UserWarning: Failed to import torchrl C++ binaries. Some modules (eg, prioritized replay buffers) may not work with your installation. If you installed TorchRL from PyPI, please report the bug on TorchRL github. If you installed TorchRL locally and/or in development mode, check that you have all the required compiling packages.
+  warnings.warn(EXTENSION_WARNING)
+[PASS] n3 = clip(round(97 - 128 s_on), 32, 97) on 9 cases (incl. clips, half-up)  -- {0.0: 97, 0.1: 84, 0.2: 71, 0.5: 33, 0.51: 32, 0.9: 32, 1.0: 32, 0.08203125: 87, -0.1: 97}
+[PASS] n3 formula on 1001 s_on in [0,1]
+[PASS] s_on synthetic: 3 of 7 valid starts at stage 3  -- 0.42857142857142855, 7
+[PASS] s_on unchanged when an episode wraps around the ring buffer  -- 0.42857142857142855, 7
+[PASS] s_on of an empty buffer = 0
+[PASS] p_k = P(reach k+1 | reached k), only episodes that reached k  -- [0.75       0.66666667 0.5       ]
+[PASS] p_k = 0.5 when no episode reached stage k  -- [0.33333333 0.         0.5       ]
+[PASS] Hydra: success_share=floor lam=0 eps=0.05 window=64 floor 97/32 compose  -- success_share: floor; lam: 0; eps: 0.05; window: 64; prior: 0.5; floor_max: 97; floor_min: 32; 
+Buffer capacity: 2,525
+Storage required: 0.25 GB
+Using CPU memory for storage.
+Filled demo buffer with 25 trajectories
+[PASS] composed config -> floor mode, lam 0
+Buffer capacity: 2,525
+Storage required: 0.25 GB
+Using CPU memory for storage.
+Filled demo buffer with 25 trajectories
+[PASS] no online data yet: s_on = 0
+Buffer capacity: 150,000
+Storage required: 14.77 GB
+Using CPU memory for storage.
+[PASS] s_on on the online buffer == demo-bucket success share of the same 6 episodes  -- s_on 0.7670 (588 starts), want 451/588
+Buffer capacity: 2,525
+Storage required: 0.25 GB
+Using CPU memory for storage.
+Filled demo buffer with 25 trajectories
+Buffer capacity: 150,000
+Storage required: 14.77 GB
+Using CPU memory for storage.
+[PASS] before any pass rates: natural proportions  -- [0.0445 0.0327 0.162  0.7608]
+[PASS] natural stage-3 share of 128 rounds to floor_max 97  -- 97.38
+[PASS] warmup (63 episodes): natural proportions
+[PASS] warmup histogram == natural (51,200 draws, < 1 pt)  -- [0.0468 0.0317 0.1598 0.7617]
+[PASS] p=[0.9, 0.2, 0.1]: weights sum to 1, w3 = n3/128 = 32/128, w_k = (1-w3) f_k/sum f (lam=0)  -- [0.0577 0.3269 0.3654 0.25  ]
+[PASS] p=[0.5, 0.5, 0.5]: weights sum to 1, w3 = n3/128 = 32/128, w_k = (1-w3) f_k/sum f (lam=0)  -- [0.25 0.25 0.25 0.25]
+[PASS] p=[1.0, 1.0, 0.0]: weights sum to 1, w3 = n3/128 = 32/128, w_k = (1-w3) f_k/sum f (lam=0)  -- [0.0326 0.0326 0.6848 0.25  ]
+[PASS] p=[nan, 0.3, 0.7]: weights sum to 1, w3 = n3/128 = 32/128, w_k = (1-w3) f_k/sum f (lam=0)  -- [0.25   0.3409 0.1591 0.25  ]
+[PASS] every batch has exactly n3 = 32 success chunks (400 batches)
+[PASS] histogram matches weights (51,200 draws, < 1 pt)  -- hist [0.0578 0.3277 0.3645 0.25  ] vs w [0.0577 0.3269 0.3654 0.25  ]
+[PASS] s_on=0.1: n3 = 84, every batch exactly 84 success chunks, weights sum 1, hist == w (< 1 pt)  -- n3 84, w [0.0755 0.1258 0.1425 0.6562], hist [0.0756 0.1243 0.1438 0.6562]
+[PASS] s_on=0.0: n3 = 97, every batch exactly 97 success chunks, weights sum 1, hist == w (< 1 pt)  -- n3 97, w [0.0532 0.0886 0.1004 0.7578], hist [0.0532 0.0885 0.1005 0.7578]
+[PASS] s_on=0.3: n3 = 59, every batch exactly 59 success chunks, weights sum 1, hist == w (< 1 pt)  -- n3 59, w [0.1183 0.1972 0.2235 0.4609], hist [0.1198 0.1984 0.2209 0.4609]
+[PASS] set_pass_rates recomputes s_on and n3 from the current online buffer  -- s_on 0.771, n3 59 -> 32
+[PASS] sampler_metrics logs s_on, n3, w_k, p_k, hist (+ reuse, n_episodes)  -- []
+[PASS] logged hist3 == n3/128 exactly over 50 sample() calls  -- 0.2500 vs 0.2500
+[PASS] logged n3 / s_on / w match the buffer state
+
+28/28 checks passed

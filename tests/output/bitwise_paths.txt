@@ -1,0 +1,16 @@
+== uniform: before = 07f54d5, after = working tree with success_share=floor
+A = 07f54d5 worktree [uniform]
+B = /home/shilpitha/Documents/demo3/repo-sampler [uniform]
+[PASS] online half: 100/100 index sets identical
+[PASS] returned obs/action/reward tensors: 100/100 SHA-256 identical
+[PASS] logged sampler metrics identical (0 rows, keys [])
+[PASS] torch RNG state after 100 samples identical
+BIT-FOR-BIT IDENTICAL
+== fixed: before = 07f54d5, after = working tree with success_share=floor
+A = 07f54d5 worktree [fixed]
+B = /home/shilpitha/Documents/demo3/repo-sampler [fixed]
+[PASS] online half: 100/100 index sets identical
+[PASS] returned obs/action/reward tensors: 100/100 SHA-256 identical
+[PASS] logged sampler metrics identical (10 rows, keys ['sampler_hist0', 'sampler_hist1', 'sampler_hist2', 'sampler_hist3', 'sampler_n_episodes', 'sampler_p0', 'sampler_p1', 'sampler_p2', 'sampler_reuse0', 'sampler_reuse1', 'sampler_reuse2', 'sampler_reuse3', 'sampler_w0', 'sampler_w1', 'sampler_w2', 'sampler_w3'])
+[PASS] torch RNG state after 100 samples identical
+BIT-FOR-BIT IDENTICAL
