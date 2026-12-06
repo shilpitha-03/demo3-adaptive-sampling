@@ -5,8 +5,8 @@ Task `ms-stack-cube-semi` (RGB), 300k env steps per run, 5 seeds per arm. Every 
 | Arm | Override | What changes | Code | Seeds |
 |---|---|---|---|---|
 | 1. uniform (baseline) | `sampler=uniform` (default) | nothing: the original `EnsembleBuffer` | `505b8d3` | 1–5, done (`results/baseline/`) |
-| 2. fixed | `sampler=fixed` | demo half drawn 25% from each sampling stage 0–3 | `exp/stage-sampler` | 1–5 |
-| 3. adaptive | `sampler=adaptive` | stage weights follow live training pass rates | `exp/stage-sampler` | 1–5 |
+| 2. fixed | `sampler=fixed` | demo half drawn 25% from each sampling stage 0–3 | `exp/stage-sampler` | 1–5, done (`results/fixed/`) |
+| 3. adaptive (final: success floor) | `sampler=adaptive stage_sampler.success_share=floor stage_sampler.lam=0` | demo success chunks follow the online success share; stages 0–2 follow live pass rates | `exp/stage-sampler` | 1–5, all on RunPod |
 
 Arm 2 separates "rebalance the demo half by stage" from "rebalance it adaptively". Uniform sampling draws about 4/3/16/76% of demo chunks from stages 0/1/2/3, so fixed weights are already a large change: 32 slices per stage instead of about 6/4/21/97.
 
@@ -33,6 +33,28 @@ Only the demo half of each batch (128 of 256 slices) is reweighted. The online h
   - `sampler_p{k}`: the pass rates
   - `sampler_hist{k}`: the sampled-stage share since the previous row
   - `sampler_reuse{k}`: cumulative draws per chunk start
+
+## Arm 3 design history
+
+Arm 3 was redesigned after arm 2's results were known. The final design is recorded here before any arm-3 run with it.
+
+1. **Original design (`success_share=0.25`, `lam=0.3`), described above: pilot only.** It is not one of the 5 arm-3 seeds, and none of its runs is reported as arm 3. A run started with it would be kept only under a `pilot_` folder name.
+2. **Option B (keep the stage-3 share at its natural ~76% and reweight only stages 0–2): superseded** before any run.
+3. **FINAL: success floor, `lam=0`.**
+   - `s_on` = fraction of valid online chunk starts (same sampling-stage definition as the demos) at the success stage, recomputed every ~1,600 env steps from the online buffer.
+   - Demo success chunks per batch: `n3 = clip(round(97 − 128·s_on), 32, 97)`, drawn exactly. 97 ≈ the natural share (76% of 128); 32 = the fixed arm's 25%. So the success chunks in the whole batch stay at about 97 until the online data supplies them, and the demo half never drops below 32.
+   - The other `128 − n3` demo chunks go to stages 0–2 by `Multinomial(f_k / Σf)`, `f_k = (1 − p_k) + 0.05` (`lam = 0`).
+   - `p_k` = pass rate over the last 64 training episodes, counting only episodes that reached stage k (0.5 if none did).
+   - Warmup (first 64 training episodes, all inside the 16k seed phase): natural proportions.
+   - Logged every ~1,600 steps: `sampler_s_on`, `sampler_n_on_starts`, `sampler_n3`, `sampler_w{k}`, `sampler_p{k}`, `sampler_hist{k}`.
+   - Overrides: `sampler=adaptive stage_sampler.success_share=floor stage_sampler.lam=0 stage_sampler.eps=0.05 stage_sampler.window=64` (`floor_max: 97`, `floor_min: 32` are config defaults). Everything else is identical to arms 1–2: 300k steps, same demos, same baseline command.
+   - Tests: `tests/test_floor.py` (28/28). `tests/bitwise_paths.py` shows that the uniform and fixed paths are bit-for-bit unchanged by this code.
+
+**Reason.** Arm 2 (fixed 25% per stage) needed about 34k more steps than uniform to reach 50% success [95% bootstrap CI +15k, +55k], with about the same success at 300k (`compare_baseline_vs_fixed/`). That is consistent with starving early training of success examples: fixed weights cut demo success chunks from ~97 to 32 per batch while the online buffer still has almost none. The floor keeps them until online success data exists.
+
+**Primary metric for arm 3:** AUC 0–300k, arm 3 − baseline, with its bootstrap 95% CI. The other pre-registered metrics below are reported too.
+
+**Seeds and hardware:** seeds 1–5, all on RunPod (one cloud GPU type for all 5; `cloud/` on branch `cloud/runpod`). Arms 1–2 ran on two laptop GPUs. The GPU type therefore differs between arm 3 and arms 1–2, and this is reported with the results.
 
 ## Pre-registered metrics
 
