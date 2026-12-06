@@ -45,7 +45,7 @@ log "NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:-unset}"
 log "apt install"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq libvulkan1 vulkan-tools libegl1 libglvnd0 libxext6 time git curl ca-certificates > /dev/null
+apt-get install -y -qq libvulkan1 vulkan-tools libegl1 libglvnd0 libxext6 libgl1 libglib2.0-0t64 time git curl ca-certificates > /dev/null
 
 # ---- 2. Vulkan ICD for the NVIDIA driver ----------------------------------------------------------
 mkdir -p /etc/vulkan/icd.d /usr/share/vulkan/icd.d
@@ -97,15 +97,6 @@ if ! diff -q "$WORK/pip_lock.txt" "$WORK/pip_installed.txt" > /dev/null; then
   diff "$WORK/pip_lock.txt" "$WORK/pip_installed.txt" | head -20
   die "installed packages differ from cloud/requirements.lock"
 fi
-"$PY" - <<'EOF' || die "package versions check failed"
-import torch, mani_skill, tensordict, torchrl, gymnasium, sapien, sys
-v = (torch.__version__, mani_skill.__version__, tensordict.__version__, torchrl.__version__,
-     gymnasium.__version__, sapien.__version__, sys.version.split()[0])
-want = ("2.14.1+cu130", "3.0.1", "0.6.2", "0.6.0", "1.4.0", "3.0.3", "3.10.22")
-print("    torch, mani_skill, tensordict, torchrl, gymnasium, sapien, python:", *v)
-assert v == want, f"expected {want}"
-EOF
-
 # ---- 3b. torch CUDA check (diagnostics printed at the top) (fallback: drop the image's CUDA env vars) --------
 cuda_check() {
   "$PY" - <<'EOF'
@@ -130,6 +121,16 @@ else
     die "GOOD HOST CUDA FAIL: nvidia-smi and /dev/nvidia-uvm OK, but torch still sees no GPU"
   fi
 fi
+
+"$PY" - <<'EOF' || die "package versions check failed"
+import torch, mani_skill, tensordict, torchrl, gymnasium, sapien, sys
+v = (torch.__version__, mani_skill.__version__, tensordict.__version__, torchrl.__version__,
+     gymnasium.__version__, sapien.__version__, sys.version.split()[0])
+want = ("2.14.1+cu130", "3.0.1", "0.6.2", "0.6.0", "1.4.0", "3.0.3", "3.10.22")
+print("    torch, mani_skill, tensordict, torchrl, gymnasium, sapien, python:", *v)
+assert v == want, f"expected {want}"
+EOF
+
 
 # ---- 4. repo (already cloned with GH_TOKEN by cloud/pod_start.sh) and demo ------------------------
 git -C "$REPO_DIR" rev-parse HEAD > /dev/null || die "$REPO_DIR is not a git clone"
