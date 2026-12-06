@@ -40,7 +40,11 @@ These are fixed now, before any arm-2/3 results exist. Every metric uses the bud
 
 1. **Steps to 50%:** the first eval step at which the trailing 3-eval moving average of `episode_success` is ≥ 50%. (Evals are every ~5k steps with 32 episodes each.)
 2. **AUC 0–300k:** mean eval success over 0–300k (trapezoid on a 5k grid, linear interpolation between evals).
-3. **Test success of the 300k checkpoint:** 200 test episodes of every run's `models/agent_300000.pt`, baseline runs included. Every run uses the same 200 env seeds, and the same eval code at one commit. The test script will be added before the first arm run finishes and recorded here, with its commit.
+3. **Test success of the 300k checkpoint:** 200 test episodes of every run's `models/agent_300000.pt`, baseline runs included, with `tools/eval_checkpoint.py` (added in commit `1cce646`; every run is tested with the script at one commit).
+   - **Layouts:** 10 seeded resets (seeds 900000–900009) × 20 parallel envs. That's the same 200 initial layouts for every run: layout fingerprint `layout_sha256 = 8f8ef52811cde049e5c7b67a26cbf06d50651ba9d79651ef5423cc3624c18d4f`. A run whose output shows a different hash is not comparable.
+   - **Policy:** the planner is seeded with 0 for every run. The agent and env are rebuilt from the run's own `config.yaml`, with only `num_envs` changed to 20.
+   - **Metric:** success flag at the last step (as in `eval.csv`). The JSON summary also gives a Wilson 95% interval per run and the reach rates for stages 1–3.
+   - **Cost:** about 4.6 min per run on the RTX 5070 Laptop (one GPU job at a time).
 
 **Reporting:**
 - Per arm: mean and a 95% bootstrap CI over seeds (percentile, 10,000 resamples of the 5 seeds).
