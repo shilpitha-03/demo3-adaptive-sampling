@@ -13,6 +13,7 @@ CLOUD=${3:-COMMUNITY}
 GPU=${GPU:-NVIDIA GeForce RTX 4090}
 IMAGE=${IMAGE:-runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404}  # plain fallback: IMAGE=ubuntu:24.04 (torch wheels bring their own CUDA)
 RUNPODCTL=${RUNPODCTL:-$HOME/.local/bin/runpodctl}
+# DC=<datacenter id> (optional) pins the pod to one datacenter, e.g. to retry on a different one
 : "${RUNPOD_API_KEY:?source the secrets file first}" "${GH_TOKEN:?source the secrets file first}"
 export RUNPOD_API_KEY
 
@@ -22,7 +23,7 @@ START='bash -c '"'"'command -v curl > /dev/null || (apt-get update -qq && apt-ge
 
 "$RUNPODCTL" pod create --name "demo3-${ARM}-s${SEED}" --gpu-id "$GPU" --gpu-count 1 \
   --cloud-type "$CLOUD" --image "$IMAGE" --container-disk-in-gb 60 --min-cuda-version 13.0 \
-  --ports "22/tcp" --env "$ENV_JSON" --docker-args "$START" 2>&1 \
+  --ports "22/tcp" --env "$ENV_JSON" --docker-args "$START" ${DC:+--data-center-ids "$DC"} 2>&1 \
   | python3 -c '
 import json, sys
 raw = sys.stdin.read()

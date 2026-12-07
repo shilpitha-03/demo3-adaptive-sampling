@@ -56,13 +56,18 @@ finish() {
 
 # ---- 0. bootstrap --------------------------------------------------------------------------------
 if [ ! -e "$WORK/.bootstrap_ok" ]; then
-  if ! bash "$REPO/cloud/bootstrap.sh"; then
+  bash "$REPO/cloud/bootstrap.sh"; BRC=$?
+  if [ "$BRC" = 3 ]; then  # BAD HOST: delete at once, no pause
+    log "BAD HOST: deleting the pod now"
+    runpodctl remove pod "${RUNPOD_POD_ID:-}" 2>&1 | tail -2 || runpodctl pod delete "${RUNPOD_POD_ID:-}" 2>&1 | tail -2
+    sleep 600; exit 3
+  elif [ "$BRC" != 0 ]; then
     fail "bootstrap"
     finish
     exit 1
   fi
 fi
-[ -s "$WORK/.unset_cuda_env" ] && for v in $(cat "$WORK/.unset_cuda_env"); do unset "$v"; done  # see bootstrap 3b
+[ -s "$WORK/cuda_fix.env" ] && source "$WORK/cuda_fix.env"  # CUDA fix found by bootstrap 3b
 export VK_ICD_FILENAMES=/etc/vulkan/icd.d/nvidia_icd.json
 export VK_DRIVER_FILES=$VK_ICD_FILENAMES
 export CUDA_VISIBLE_DEVICES=0

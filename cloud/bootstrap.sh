@@ -10,7 +10,7 @@ GH_REPO=shilpitha-03/demo3-adaptive-sampling
 DEMO_TAG=demos-v1
 DEMO_NAME=stack-cube-rgb-25.pkl
 DEMO_SHA256=a3327529e83ab3bb5e1ddd0f07d5680c5d610cda558266ca5b1b15f47e1892cb
-WORK=${WORK:-/root/work}
+export WORK=${WORK:-/root/work}
 DEMO_DIR=$WORK/demos
 CONDA_DIR=${CONDA_DIR:-/root/miniconda3}
 ENV_NAME=demo3
@@ -97,8 +97,23 @@ if ! diff -q "$WORK/pip_lock.txt" "$WORK/pip_installed.txt" > /dev/null; then
   diff "$WORK/pip_lock.txt" "$WORK/pip_installed.txt" | head -20
   die "installed packages differ from cloud/requirements.lock"
 fi
-# ---- 3b. torch CUDA check (diagnostics printed at the top) (fallback: drop the image's CUDA env vars) --------
-cuda_check() {
+# ---- 3b. CUDA diagnostics after the torch install, then the fix sequence (a-e) ----------------------
+# Bad host (raw cuInit 999/100 after a-c): exit code 3, "BAD HOST (cuInit=<code>)"; run_seed.sh then
+# deletes the pod at once. Whatever fix works is written to $WORK/cuda_fix.env (sourced by run_seed.sh).
+log "CUDA diagnostics (after torch install)"
+env | grep -E "CUDA_|NVIDIA_|LD_LIBRARY_PATH|LD_PRELOAD|VK_|__NV|__GLX" \
+  | grep -v -i -E "token|key|secret|pass" | sort | sed 's/^/    env: /' || true
+ls -l /dev/nvidia* 2>&1 | sed 's/^/    /' || true
+grep nvidia /proc/devices 2>&1 | sed 's/^/    proc\/devices: /' || true
+cat /proc/driver/nvidia/version 2>&1 | sed 's/^/    /' || true
+ldconfig -p | grep libcuda.so | sed 's/^/    ldconfig: /' || true
+ls -ld /usr/local/cuda*/compat 2>/dev/null | sed 's/^/    compat dir: /' || true
+ls -l /usr/local/cuda*/compat/ 2>/dev/null | sed 's/^/    /' || true
+grep -l -i -E "cuda.*compat" /etc/ld.so.conf.d/* 2>/dev/null | while read -r f; do echo "    ld.so.conf.d compat entry: $f: $(cat "$f")"; done || true
+cp "$REPO_DIR/cloud/cuinit.py" /tmp/cuinit.py
+CUINIT_RC=
+cuinit() { local out; out=$("$PY" /tmp/cuinit.py 2>&1); echo "$out"; CUINIT_RC=$(echo "$out" | sed -n 's/^CUINIT_RC=//p'); }
+torch_check() {
   "$PY" - <<'EOF'
 import torch
 ok = torch.cuda.is_available()
@@ -108,25 +123,64 @@ x = torch.randn(256, 256, device="cuda"); assert torch.isfinite(x @ x).all()
 print("    CUDA OK:", torch.cuda.get_device_name(0), "| torch.version.cuda", torch.version.cuda)
 EOF
 }
-CUDA_ENV_VARS="LD_LIBRARY_PATH LIBRARY_PATH CUDA_HOME CUDA_PATH CUDA_VERSION CUDA_ROOT CUDNN_VERSION NV_CUDA_LIB_VERSION NV_LIBCUBLAS_VERSION NV_LIBNCCL_PACKAGE_VERSION NV_CUDA_CUDART_VERSION"
-if cuda_check; then
-  log "torch CUDA check OK with the image's env"
+try_step() {  # $1 = label; runs cuinit + torch check in the current env; 0 if torch CUDA works
+  log "CUDA check [$1]"; cuinit; log "CUDA check [$1]: raw cuInit=$CUINIT_RC"
+  if torch_check; then log "CUDA check [$1]: torch CUDA OK"; return 0; fi
+  log "CUDA check [$1]: torch CUDA FAILED"; return 1
+}
+: > "$WORK/cuda_fix.env"
+if try_step "as is"; then :
 else
-  log "torch CUDA check FAILED with the image's env; retrying with $CUDA_ENV_VARS unset"
-  for v in $CUDA_ENV_VARS; do unset "$v"; done
-  if cuda_check; then
-    log "torch CUDA check OK after unsetting the CUDA env vars (run_seed.sh will unset them too)"
-    echo "$CUDA_ENV_VARS" > "$WORK/.unset_cuda_env"
+  # a) unset CUDA_VISIBLE_DEVICES, LD_LIBRARY_PATH, LD_PRELOAD
+  unset CUDA_VISIBLE_DEVICES LD_LIBRARY_PATH LD_PRELOAD
+  echo "unset CUDA_VISIBLE_DEVICES LD_LIBRARY_PATH LD_PRELOAD" >> "$WORK/cuda_fix.env"
+  if try_step "a: CUDA_VISIBLE_DEVICES/LD_LIBRARY_PATH/LD_PRELOAD unset"; then :
   else
-    die "GOOD HOST CUDA FAIL: nvidia-smi and /dev/nvidia-uvm OK, but torch still sees no GPU"
+    # b) remove compat libcuda (ld.so.conf.d entries + /usr/local/cuda*/compat), ldconfig
+    for f in $(grep -l -i -E "cuda.*compat" /etc/ld.so.conf.d/* 2>/dev/null || true); do mv "$f" "$f.disabled"; log "disabled $f"; done
+    for d in /usr/local/cuda*/compat; do if [ -d "$d" ]; then mv "$d" "$d.disabled"; log "disabled $d"; fi; done
+    ldconfig
+    ldconfig -p | grep libcuda.so | sed 's/^/    ldconfig: /' || true
+    if try_step "b: compat libcuda removed"; then :
+    else
+      # c) LD_PRELOAD the host driver's libcuda (version from /proc/driver/nvidia/version)
+      DRV=$(grep -oE '[0-9]{3}\.[0-9]+(\.[0-9]+)?' /proc/driver/nvidia/version 2>/dev/null | head -1 || true)
+      HOSTLIB=$(ls /usr/lib/x86_64-linux-gnu/libcuda.so.${DRV:-580}* 2>/dev/null | head -1 || true)
+      log "host driver $DRV, host libcuda: ${HOSTLIB:-none found}"
+      if [ -n "$HOSTLIB" ]; then
+        export LD_PRELOAD=$HOSTLIB
+        echo "export LD_PRELOAD=$HOSTLIB" >> "$WORK/cuda_fix.env"
+      fi
+      if [ -n "$HOSTLIB" ] && try_step "c: LD_PRELOAD=$HOSTLIB"; then :
+      else
+        [ -n "$HOSTLIB" ] || cuinit
+        case "$CUINIT_RC" in
+          999|100)  # e) bad host
+            echo "BAD HOST (cuInit=$CUINIT_RC)"
+            log "BOOTSTRAP FAIL: BAD HOST (cuInit=$CUINIT_RC)"; exit 3 ;;
+          0)        # d) driver fine, torch not: cu128 build only if torch 2.14.1 exists there
+            if curl -fsSL https://download.pytorch.org/whl/cu128/torch/ | grep -q "torch-2\.14\.1\(+\|%2B\)cu128-cp310"; then
+              log "d: reinstalling torch==2.14.1+cu128 from the cu128 index"
+              "$PY" -m pip install -q --no-input --index-url https://download.pytorch.org/whl/cu128 "torch==2.14.1+cu128"
+              echo "# torch reinstalled as 2.14.1+cu128" >> "$WORK/cuda_fix.env"
+              try_step "d: torch 2.14.1+cu128" || die "GOOD HOST CUDA FAIL: cuInit=0 but torch CUDA fails, also with torch 2.14.1+cu128"
+            else
+              die "GOOD HOST CUDA FAIL: cuInit=0 but torch CUDA fails after a-c; torch 2.14.1 is not on the cu128 index, stopping"
+            fi ;;
+          *) die "CUDA FAIL: cuInit=$CUINIT_RC after a-c (not 0/100/999)" ;;
+        esac
+      fi
+    fi
   fi
 fi
+log "CUDA fix in effect: $(grep -v '^#' "$WORK/cuda_fix.env" | tr '\n' ';' || true)"
 
 "$PY" - <<'EOF' || die "package versions check failed"
 import torch, mani_skill, tensordict, torchrl, gymnasium, sapien, sys
 v = (torch.__version__, mani_skill.__version__, tensordict.__version__, torchrl.__version__,
      gymnasium.__version__, sapien.__version__, sys.version.split()[0])
-want = ("2.14.1+cu130", "3.0.1", "0.6.2", "0.6.0", "1.4.0", "3.0.3", "3.10.22")
+import os
+want = ("2.14.1+cu128" if "cu128" in open(os.environ["WORK"] + "/cuda_fix.env").read() else "2.14.1+cu130", "3.0.1", "0.6.2", "0.6.0", "1.4.0", "3.0.3", "3.10.22")
 print("    torch, mani_skill, tensordict, torchrl, gymnasium, sapien, python:", *v)
 assert v == want, f"expected {want}"
 EOF
