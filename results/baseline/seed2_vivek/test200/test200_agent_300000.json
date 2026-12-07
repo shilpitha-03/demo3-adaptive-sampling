@@ -1,0 +1,41 @@
+{
+  "run_dir": "/home/shilpitha/Documents/demo3/runs/baseline_seed2_vivek",
+  "checkpoint": "/home/shilpitha/Documents/demo3/runs/baseline_seed2_vivek/models/agent_300000.pt",
+  "n_episodes": 200,
+  "n_success": 162,
+  "success": 0.81,
+  "success_wilson95": [
+    0.7499887178156076,
+    0.8583315333617865
+  ],
+  "reached_stage_ge": {
+    "1": 0.99,
+    "2": 0.955,
+    "3": 0.84
+  },
+  "layout_sha256": "8f8ef52811cde049e5c7b67a26cbf06d50651ba9d79651ef5423cc3624c18d4f",
+  "layouts_identical_on_re_reset": true,
+  "protocol": {
+    "test_seeds": [
+      900000,
+      900001,
+      900002,
+      900003,
+      900004,
+      900005,
+      900006,
+      900007,
+      900008,
+      900009
+    ],
+    "num_envs": 20,
+    "policy_seed": 0,
+    "n_episodes": 200
+  },
+  "seconds": {
+    "build": 2.8,
+    "episodes": 262.1,
+    "total": 272.8
+  },
+  "code_commit": "dbf912f8fe230ee1715c224b41aa051c02381fa5"
+}

@@ -10,17 +10,17 @@
 | Steps to 50% (3-eval MA) | 172k [162k, 180k] | 206k [189k, 223k] | 175k [165k, 188k] |
 | First eval > 5% | 120k [108k, 132k] | 165k [147k, 187k] | 113k [106k, 120k] |
 | Success at 300k (32 ep) | 77.5% [69.4%, 83.8%] | 78.8% [68.1%, 87.5%] | 76.2% [71.9%, 80.6%] |
-| Success at 300k (200-ep test) | 75.3% [72.0%, 78.5%] (n=3) | 74.2% [71.0%, 78.0%] (n=3) | 70.4% [66.9%, 73.9%] |
+| Success at 300k (200-ep test) | 76.8% [74.1%, 79.4%] | 73.4% [71.6%, 75.8%] | 70.4% [66.9%, 73.9%] |
 
 ## 2. Pairwise differences: mean difference [95% CI]
 
 | Metric | fixed − baseline | floor − baseline | floor − fixed |
 |---|---|---|---|
-| AUC 0-300k | -8.9 pts [-15.2 pts, -3.2 pts] | -1.6 pts [-6.1 pts, +3.0 pts] | +7.4 pts [+2.4 pts, +13.0 pts] |
-| Steps to 50% (3-eval MA) | +34k [+15k, +54k] | +3k [-11k, +19k] | -31k [-53k, -10k] |
-| First eval > 5% | +45k [+22k, +70k] | -6k [-20k, +8k] | -52k [-76k, -32k] |
+| AUC 0-300k | -8.9 pts [-15.1 pts, -3.2 pts] | -1.6 pts [-5.9 pts, +2.9 pts] | +7.4 pts [+2.3 pts, +12.9 pts] |
+| Steps to 50% (3-eval MA) | +34k [+15k, +54k] | +3k [-11k, +19k] | -31k [-52k, -10k] |
+| First eval > 5% | +45k [+23k, +70k] | -6k [-21k, +7k] | -52k [-74k, -32k] |
 | Success at 300k (32 ep) | +1.2 pts [-11.3 pts, +13.1 pts] | -1.3 pts [-9.4 pts, +7.5 pts] | -2.5 pts [-12.5 pts, +8.8 pts] |
-| Success at 300k (200-ep test) | -1.2 pts [-5.5 pts, +3.3 pts] | -4.9 pts [-9.5 pts, -0.4 pts] | -3.8 pts [-8.6 pts, +1.0 pts] |
+| Success at 300k (200-ep test) | -3.4 pts [-6.7 pts, +0.2 pts] | -6.4 pts [-10.7 pts, -2.1 pts] | -3.0 pts [-7.1 pts, +1.0 pts] |
 
 ## 3. Minimum detectable AUC difference (80% power, two-sided α = 0.05, 5 vs 5 seeds)
 
@@ -33,9 +33,9 @@
 | Arm | Machine | Seeds | AUC | Steps to 50% | First > 5% | Success 300k (32) | Test200 |
 |---|---|---|---|---|---|---|---|
 | baseline | shilpitha (RTX 5070 Laptop) | 1,3,5 | 36.2% | 169k | 117k | 76.0% | 75.3% |
-| baseline | vivek (RTX 5060 8 GB) | 2,4 | 33.9% | 176k | 123k | 79.7% | not tested (checkpoints not available) |
+| baseline | vivek (RTX 5060 8 GB) | 2,4 | 33.9% | 176k | 123k | 79.7% | 79.0% |
 | fixed | shilpitha (RTX 5070 Laptop) | 2,3,5 | 27.8% | 199k | 157k | 81.2% | 74.2% |
-| fixed | vivek (RTX 5060 8 GB) | 1,4 | 24.1% | 215k | 176k | 75.0% | not tested (checkpoints not available) |
+| fixed | vivek (RTX 5060 8 GB) | 1,4 | 24.1% | 215k | 176k | 75.0% | 72.2% |
 
 ## 5. Time to each stage transition: first eval where the eval pass rate of that stage is > 50%
 
@@ -44,28 +44,28 @@ Pass rate s→s+1 = (episodes reaching s+1) / (episodes reaching s) over the 32 
 | Transition | baseline | fixed | floor |
 |---|---|---|---|
 | stage 0→1 (grasp) | 89k [84k, 93k] | 109k [88k, 136k] | 80k [70k, 89k] |
-| stage 1→2 (place on B) | 114k [104k, 124k] | 148k [119k, 172k] | 107k [97k, 118k] |
-| stage 2→3 (release, success) | 140k [129k, 150k] | 180k [162k, 200k] | 141k [126k, 157k] |
+| stage 1→2 (place on B) | 114k [104k, 125k] | 148k [120k, 172k] | 107k [97k, 118k] |
+| stage 2→3 (release, success) | 140k [129k, 150k] | 180k [162k, 201k] | 141k [126k, 157k] |
 
 | Transition | fixed − baseline | floor − baseline | floor − fixed |
 |---|---|---|---|
-| stage 0→1 (grasp) | +20k [-2k, +48k] | -9k [-20k, +1k] | -30k [-58k, -6k] |
-| stage 1→2 (place on B) | +34k [+3k, +62k] | -7k [-22k, +8k] | -41k [-69k, -11k] |
-| stage 2→3 (release, success) | +41k [+19k, +63k] | +1k [-18k, +20k] | -40k [-65k, -15k] |
+| stage 0→1 (grasp) | +20k [-2k, +48k] | -9k [-20k, +1k] | -30k [-59k, -6k] |
+| stage 1→2 (place on B) | +34k [+4k, +62k] | -7k [-22k, +8k] | -41k [-69k, -11k] |
+| stage 2→3 (release, success) | +41k [+19k, +64k] | +1k [-18k, +21k] | -40k [-65k, -15k] |
 
 ## 6. Per seed
 
 | Arm | Seed | Machine | AUC | to 50% | > 5% | 300k (32) | Test200 | t 0→1 | t 1→2 | t 2→3 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | baseline | 1 | shilpitha | 29.0% | 186k | 131k | 62.5% | 72.0% | 91k | 131k | 160k |
-| baseline | 2 | vivek | 33.8% | 176k | 106k | 78.1% | n/a | 96k | 126k | 141k |
+| baseline | 2 | vivek | 33.8% | 176k | 106k | 78.1% | 81.0% | 96k | 126k | 141k |
 | baseline | 3 | shilpitha | 40.9% | 155k | 115k | 87.5% | 75.5% | 91k | 106k | 126k |
-| baseline | 4 | vivek | 34.0% | 176k | 141k | 81.2% | n/a | 86k | 101k | 146k |
+| baseline | 4 | vivek | 34.0% | 176k | 141k | 81.2% | 77.0% | 86k | 101k | 146k |
 | baseline | 5 | shilpitha | 38.8% | 166k | 106k | 78.1% | 78.5% | 80k | 106k | 126k |
-| fixed | 1 | vivek | 17.2% | 240k | 206k | 59.4% | n/a | 160k | 190k | 216k |
+| fixed | 1 | vivek | 17.2% | 240k | 206k | 59.4% | 71.5% | 160k | 190k | 216k |
 | fixed | 2 | shilpitha | 32.4% | 181k | 141k | 75.0% | 71.0% | 80k | 146k | 160k |
 | fixed | 3 | shilpitha | 25.9% | 211k | 160k | 87.5% | 78.0% | 115k | 166k | 190k |
-| fixed | 4 | vivek | 31.1% | 190k | 146k | 90.6% | n/a | 86k | 141k | 155k |
+| fixed | 4 | vivek | 31.1% | 190k | 146k | 90.6% | 73.0% | 86k | 141k | 155k |
 | fixed | 5 | shilpitha | 25.2% | 206k | 171k | 81.2% | 73.5% | 106k | 96k | 181k |
 | floor | 1 | runpod | 30.1% | 200k | 120k | 78.1% | 75.0% | 91k | 126k | 171k |
 | floor | 2 | runpod | 32.9% | 171k | 106k | 81.2% | 66.5% | 70k | 101k | 126k |
@@ -100,9 +100,9 @@ Value at success states (stage 3): difference between arms per checkpoint, mean 
 
 | Checkpoint | fixed − baseline | floor − baseline | floor − fixed |
 |---|---|---|---|
-| 50k | -0.74 [-1.55, -0.17] (n=3 vs 3) | -0.16 [-1.25, +0.90] (n=5 vs 3) | +0.58 [-0.17, +1.46] (n=5 vs 3) |
-| 100k | -0.78 [-1.03, -0.54] (n=3 vs 3) | +0.36 [-0.03, +0.73] (n=5 vs 3) | +1.15 [+0.71, +1.55] (n=5 vs 3) |
-| 150k | -0.81 [-1.03, -0.57] (n=3 vs 3) | -0.03 [-0.25, +0.16] (n=5 vs 3) | +0.78 [+0.48, +1.07] (n=5 vs 3) |
-| 200k | -0.39 [-0.63, -0.23] (n=3 vs 3) | -0.06 [-0.11, -0.02] (n=5 vs 3) | +0.33 [+0.18, +0.57] (n=5 vs 3) |
-| 250k | -0.16 [-0.25, -0.06] (n=3 vs 3) | -0.08 [-0.16, -0.01] (n=5 vs 3) | +0.08 [-0.03, +0.17] (n=5 vs 3) |
-| 300k | -0.20 [-0.41, +0.01] (n=3 vs 3) | -0.14 [-0.32, +0.04] (n=5 vs 3) | +0.06 [-0.15, +0.27] (n=5 vs 3) |
+| 50k | -0.74 [-1.55, -0.17] (n=3 vs 3) | -0.16 [-1.22, +0.93] (n=5 vs 3) | +0.58 [-0.17, +1.47] (n=5 vs 3) |
+| 100k | -0.78 [-1.03, -0.54] (n=3 vs 3) | +0.36 [-0.03, +0.74] (n=5 vs 3) | +1.15 [+0.71, +1.54] (n=5 vs 3) |
+| 150k | -0.81 [-1.03, -0.57] (n=3 vs 3) | -0.03 [-0.23, +0.15] (n=5 vs 3) | +0.78 [+0.48, +1.07] (n=5 vs 3) |
+| 200k | -0.39 [-0.62, -0.23] (n=3 vs 3) | -0.06 [-0.11, -0.02] (n=5 vs 3) | +0.33 [+0.18, +0.57] (n=5 vs 3) |
+| 250k | -0.16 [-0.25, -0.06] (n=3 vs 3) | -0.08 [-0.17, -0.01] (n=5 vs 3) | +0.08 [-0.03, +0.17] (n=5 vs 3) |
+| 300k | -0.20 [-0.41, +0.01] (n=3 vs 3) | -0.14 [-0.33, +0.04] (n=5 vs 3) | +0.06 [-0.16, +0.26] (n=5 vs 3) |
