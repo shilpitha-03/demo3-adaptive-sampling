@@ -1,0 +1,41 @@
+{
+  "run_dir": "/home/shilpitha/Documents/demo3/runs/baseline_seed5_shilpitha",
+  "checkpoint": "/home/shilpitha/Documents/demo3/runs/baseline_seed5_shilpitha/models/agent_300000.pt",
+  "n_episodes": 200,
+  "n_success": 157,
+  "success": 0.785,
+  "success_wilson95": [
+    0.7229777788550059,
+    0.8362843875500177
+  ],
+  "reached_stage_ge": {
+    "1": 0.99,
+    "2": 0.96,
+    "3": 0.83
+  },
+  "layout_sha256": "8f8ef52811cde049e5c7b67a26cbf06d50651ba9d79651ef5423cc3624c18d4f",
+  "layouts_identical_on_re_reset": true,
+  "protocol": {
+    "test_seeds": [
+      900000,
+      900001,
+      900002,
+      900003,
+      900004,
+      900005,
+      900006,
+      900007,
+      900008,
+      900009
+    ],
+    "num_envs": 20,
+    "policy_seed": 0,
+    "n_episodes": 200
+  },
+  "seconds": {
+    "build": 2.8,
+    "episodes": 269.3,
+    "total": 281.0
+  },
+  "code_commit": "eb04dcb5aed0855af282fea988f4682d385b3c4e"
+}
