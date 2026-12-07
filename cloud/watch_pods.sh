@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Hourly check of the demo3-* pods (run on the laptop, detached):
+# Periodic check of the demo3-* pods (run on the laptop, detached; e.g. MAX_HOURS=4 INTERVAL=900):
 #     setsid nohup bash cloud/watch_pods.sh > $HOME/Documents/demo3/runs/runpod_watch.log 2>&1 < /dev/null &
-# Every hour: logs each demo3-* pod (status, age, $/h) and the account balance, and deletes any demo3-*
+# Every INTERVAL s (default 3600): logs each demo3-* pod (status, age, $/h) and the account balance, and deletes any demo3-*
 # pod older than MAX_HOURS (default 10). Pods not named demo3-* are never touched.
 # Exits when no demo3-* pod is left. Reads the API key from $HOME/.secrets/demo3.env each time.
 set -uo pipefail
@@ -36,5 +36,5 @@ while true; do
     fi
   done <<< "$OUT"
   unset RUNPOD_API_KEY GH_TOKEN
-  sleep 3600
+  sleep "${INTERVAL:-3600}"
 done
