@@ -54,7 +54,11 @@ Arm 3 was redesigned after arm 2's results were known. The final design is recor
 
 **Primary metric for arm 3:** AUC 0–300k, arm 3 − baseline, with its bootstrap 95% CI. The other pre-registered metrics below are reported too.
 
-**Seeds and hardware:** seeds 1–5, all on RunPod (one cloud GPU type for all 5; `cloud/` on branch `cloud/runpod`). Arms 1–2 ran on two laptop GPUs. The GPU type therefore differs between arm 3 and arms 1–2, and this is reported with the results.
+**Seeds and hardware:** all 5 arm-3 seeds run on **RunPod Secure Cloud, RTX 4090, on-demand** (one pod per seed, `cloud/run_seed.sh` on branch `cloud/runpod`, image `ubuntu:24.04`, the laptop env's exact package versions). Results go to branches `results/runpod-adaptive-seed<N>`. Arms 1–2 ran on an RTX 5070 Laptop GPU (shilpitha) and an RTX 5060 GPU (vivek; recorded as a laptop GPU in the baseline table below). The GPU type therefore differs between arm 3 and arms 1–2, and this is reported with the results. The same code on the 4090 runs online training about 2.3× faster than on the RTX 5070 Laptop. Wall-clock time is not a metric.
+
+- Seed 2 ran first (pod created 2026-12-07 00:15 UTC). Seeds 1, 3, 4 and 5 are launched after seed 2's sampler checks pass.
+- **Not used:** a local arm-3 seed 1 on the RTX 5070 Laptop (`floor_seed1_shilpitha`, started 00:15 UTC) was aborted during BC pretraining (75.5k of 100k iterations, before any online step) when the plan moved to RunPod. Its folder is `runs/aborted_floor_seed1_shilpitha`; it produced no online-training data and is not part of any result.
+- Three earlier seed-1 pods on RunPod Community Cloud failed the pre-training CUDA check (torch: `CUDA unknown error`, or a missing system library on the plain image). None reached training.
 
 ## Pre-registered metrics
 
