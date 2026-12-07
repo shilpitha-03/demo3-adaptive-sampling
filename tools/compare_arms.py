@@ -3,9 +3,12 @@ Compare sampler arms (e.g. baseline vs fixed) over seeds, everything up to a ste
 
 Usage (repo root):
     python tools/compare_arms.py OUT_DIR baseline=results/baseline fixed=results/fixed [--budget 300000]
+    python tools/compare_arms.py experiments/arms/compare_3arms baseline=results/baseline fixed=results/fixed \
+        floor=results/floor --primary floor-baseline:auc
 
 Each arm directory holds one folder per seed named seed<N>_<machine> with eval.csv and train.csv.
-The first arm is the reference: differences are reported as <other arm> - <first arm>.
+Differences are reported for every pair of arms as <later arm> - <earlier arm> (2 arms: other - first).
+--primary A-B:metric prints that pre-registered comparison first (it is also in the pair list).
 
 Metrics per run (pre-registered in experiments/arms/README.md):
   steps_to_50      first eval step where the trailing 3-eval moving average of success is >= 50%
@@ -16,7 +19,7 @@ Uncertainty: percentile bootstrap over seeds (10,000 resamples, fixed RNG seed).
 each arm independently. No significance tests: numbers and CIs only.
 
 Writes OUT_DIR/summary.txt, per_seed_metrics.csv, arm_metrics.csv, success_curves.png,
-pass_rates.png.
+pass_rates.png, and sampler_floor.png (n3 and s_on over time) if any run logs sampler_n3.
 """
 import argparse
 import re
@@ -50,6 +53,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("out")
 ap.add_argument("arms", nargs="+", help="NAME=DIR, first is the reference arm")
 ap.add_argument("--budget", type=int, default=300_000)
+ap.add_argument("--primary", default=None, help="pre-registered comparison A-B:metric, e.g. floor-baseline:auc")
 a = ap.parse_args()
 out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 B = a.budget
@@ -131,19 +135,30 @@ for key, label, kind in METRICS:
         L.append(f"    {k:10s} {fmt(v.mean(), kind):>7s}  [{fmt(lo, kind)}, {fmt(hi, kind)}]"
                  f"   ({fmt(v.min(), kind)} - {fmt(v.max(), kind)})")
 L.append("")
-L.append(f"2) DIFFERENCE vs {ref}: mean difference [95% bootstrap CI]")
-for k in arms[1:]:
+pairs = [(arms[j], arms[i]) for i in range(len(arms)) for j in range(i + 1, len(arms))]  # (later, earlier)
+diffs = {}  # (k, base, metric) -> (mean diff, lo, hi)
+for k, base in pairs:
     for key, label, kind in METRICS:
-        x = M[M.arm == ref][key].dropna().values; y = M[M.arm == k][key].dropna().values
-        d = boot_means(y) - boot_means(x)
-        lo, hi = ci(d)
-        arm_rows.append(dict(metric=key, arm=f"{k}-{ref}", n=len(y), mean=y.mean() - x.mean(),
+        x = M[M.arm == base][key].dropna().values; y = M[M.arm == k][key].dropna().values
+        lo, hi = ci(boot_means(y) - boot_means(x))
+        diffs[(k, base, key)] = (y.mean() - x.mean(), lo, hi)
+        arm_rows.append(dict(metric=key, arm=f"{k}-{base}", n=len(y), mean=y.mean() - x.mean(),
                              ci_lo=lo, ci_hi=hi, min=np.nan, max=np.nan, sd=np.nan))
-        L.append(f"  {k} - {ref}  {label:38s} {fmt_d(y.mean() - x.mean(), kind):>10s}"
-                 f"  [{fmt_d(lo, kind)}, {fmt_d(hi, kind)}]")
+if a.primary:
+    pk, pkey = a.primary.split(":"); pa, pb = pk.split("-")
+    label, kind = next((lb, kd) for kk, lb, kd in METRICS if kk == pkey)
+    m, lo, hi = diffs[(pa, pb, pkey)]
+    L[4:4] = [f"0) PRE-REGISTERED PRIMARY COMPARISON: {pa} - {pb}, {label}",
+              f"     {fmt_d(m, kind)}  [95% bootstrap CI {fmt_d(lo, kind)}, {fmt_d(hi, kind)}]"
+              f"   ({pa} {fmt(M[M.arm == pa][pkey].mean(), kind)} vs {pb} {fmt(M[M.arm == pb][pkey].mean(), kind)})", ""]
+L.append("2) DIFFERENCES BETWEEN ARMS: mean difference [95% bootstrap CI]")
+for k, base in pairs:
+    for key, label, kind in METRICS:
+        m, lo, hi = diffs[(k, base, key)]
+        L.append(f"  {k} - {base}  {label:38s} {fmt_d(m, kind):>10s}  [{fmt_d(lo, kind)}, {fmt_d(hi, kind)}]")
 pd.DataFrame(arm_rows).to_csv(out / "arm_metrics.csv", index=False, float_format="%.4f")
 
-L += ["", "3) PER-SEED (machine: shilpitha = RTX 5070 Laptop, vivek = RTX 5060 Laptop 8 GB)"]
+L += ["", "3) PER-SEED (machine: shilpitha = RTX 5070 Laptop, vivek = RTX 5060 8 GB, runpod = RunPod Secure RTX 4090)"]
 L.append(f"  {'arm':10s} {'seed':>4s} {'machine':10s} {'to 50%':>7s} {'AUC':>6s} {'@300k':>6s} {'>5%':>6s}  note")
 for _, r in M.iterrows():
     note = ""
@@ -166,11 +181,21 @@ for r in runs:
     if "sampler_w0" not in t.columns:
         continue
     W = t[[f"sampler_w{k}" for k in range(4)]].values
-    H = t[[f"sampler_hist{k}" for k in range(4)]]
-    d = H[H.sum(1) > 0]
-    L.append(f"  {r['arm']:8s} seed {r['seed']} ({r['machine']:9s}): w in [{W.min():.4f}, {W.max():.4f}] over {len(t)} rows;"
-             f" mean sampled hist " + "/".join(f"{x * 100:.1f}" for x in d.mean().values) +
-             f"% over {len(d)} rows; max row deviation {np.abs(d.values - 0.25).max() * 100:.2f} pts")
+    H = t[[f"sampler_hist{k}" for k in range(4)]].values
+    # sampler_hist[t] counts the batches drawn under the weights logged in the previous row
+    ok = np.nonzero(H[1:].sum(1) > 0)[0] + 1
+    dev = np.abs(H[ok] - W[ok - 1])
+    line = (f"  {r['arm']:8s} seed {r['seed']} ({r['machine']:9s}): |sum w - 1| <= {np.abs(W.sum(1) - 1).max():.0e};"
+            f" w in [{W.min():.3f}, {W.max():.3f}]; mean sampled hist " + "/".join(f"{x * 100:.1f}" for x in H[ok].mean(0)) +
+            f"% over {len(ok)} rows; |hist - previous w| mean {dev.mean() * 100:.2f}, max {dev.max() * 100:.2f} pts")
+    if "sampler_n3" in t.columns:
+        f = t.dropna(subset=["sampler_n3"])
+        f = f[f.sampler_n_episodes >= 64]  # warmup (< window = 64 episodes) uses natural proportions
+        want = np.clip(np.floor(97 - 128 * f.sampler_s_on.values + 0.5), 32, 97)
+        line += (f"; n3 = formula in {int((f.sampler_n3.values == want).sum())}/{len(f)} rows after warmup,"
+                 f" w3 = n3/128 to {np.abs(f.sampler_w3.values - f.sampler_n3.values / 128).max():.0e},"
+                 f" n3 {int(f.sampler_n3.iloc[0])} -> {int(f.sampler_n3.min())} (min) -> {int(f.sampler_n3.iloc[-1])} (end)")
+    L.append(line)
 no_sampler = [f"{r['arm']} seed {r['seed']}" for r in runs if "sampler_w0" not in r["t"].columns]
 if no_sampler:
     L.append(f"  no sampler_* columns (original EnsembleBuffer path): {len(no_sampler)} runs ({', '.join(sorted(set(r.split()[0] for r in no_sampler)))})")
@@ -186,6 +211,7 @@ print("\n".join(L))
 
 # ------------------------------------------------------------------ plot 1: success curves
 fig, ax = plt.subplots(figsize=(9, 5.2), constrained_layout=True)
+end_labels = []
 for i, k in enumerate(arms):
     C = np.array([r["ma_curve"] for r in runs if r["arm"] == k]) * 100
     for c in C:
@@ -194,12 +220,17 @@ for i, k in enumerate(arms):
     lo, hi = np.percentile(bm, [2.5, 97.5], axis=0)
     ax.fill_between(EVAL_GRID / 1e3, lo, hi, color=ARM_COLORS[i], alpha=0.18, lw=0)
     ax.plot(EVAL_GRID / 1e3, C.mean(0), color=ARM_COLORS[i], lw=2.4, label=f"{k} (mean of {len(C)} seeds)")
-    ax.annotate(f"{k} {C.mean(0)[-1]:.0f}%", (B / 1e3, C.mean(0)[-1]), xytext=(6, 6 if i == 0 else -6),
-                textcoords="offset points", va="center", fontsize=9, color=TEXT)
+    end_labels.append((C.mean(0)[-1], k))
+ends = sorted(end_labels)  # spread the end labels so they do not overlap
+for j, (v, k) in enumerate(ends):
+    y = max(v, ends[j - 1][2] + 5) if j else v
+    ends[j] = (v, k, y)
+    ax.annotate(f"{k} {v:.0f}%", (B / 1e3, v), xytext=(B / 1e3 + 4, y), textcoords="data",
+                va="center", fontsize=9, color=TEXT)
 ax.axhline(50, color=TEXT2, lw=0.8, ls=(0, (3, 3)))
 ax.set_title(f"Eval success vs env steps: {' vs '.join(arms)}")
 ax.set_xlabel("env steps (k)"); ax.set_ylabel("% success (3-eval moving average)")
-ax.set_xlim(0, B / 1e3 * 1.13); ax.set_ylim(-2, 102)
+ax.set_xlim(0, B / 1e3 * 1.16); ax.set_ylim(-2, 102)
 ax.legend(loc="upper left", title="bold: mean; band: 95% bootstrap CI;\nfaint: individual seeds",
           title_fontsize=8.5, fontsize=9, alignment="left")
 fig.savefig(out / "success_curves.png", dpi=130, facecolor="white")
@@ -240,3 +271,25 @@ fig.suptitle(f"Training-episode pass rates (last 64 episodes): mean over seeds, 
 axs[0].set_ylim(-2, 102)
 fig.savefig(out / "pass_rates.png", dpi=130, facecolor="white")
 print(out / "success_curves.png"); print(out / "pass_rates.png")
+
+# ------------------------------------------------------------------ plot 3: success floor (n3, s_on) over time
+fl = [r for r in runs if "sampler_n3" in r["t"].columns]
+if fl:
+    fig, axs = plt.subplots(1, 2, figsize=(13, 4.4), constrained_layout=True)
+    SEED_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#9b59b6"]
+    for j, r in enumerate(sorted(fl, key=lambda x: x["seed"])):
+        t = r["t"].dropna(subset=["sampler_n3"])
+        c = SEED_COLORS[j % len(SEED_COLORS)]
+        axs[0].plot(t.step / 1e3, t.sampler_n3, color=c, lw=1.6, label=f"{r['arm']} seed {r['seed']}")
+        axs[1].plot(t.step / 1e3, t.sampler_s_on * 100, color=c, lw=1.6, label=f"{r['arm']} seed {r['seed']}")
+    for y in (97, 32):
+        axs[0].axhline(y, color=TEXT2, lw=0.8, ls=(0, (3, 3)))
+    axs[0].set_title("n3: demo success-stage chunks per batch (of 128)")
+    axs[0].set_ylabel("n3  (= clip(round(97 - 128 s_on), 32, 97))"); axs[0].set_ylim(25, 102)
+    axs[1].set_title("s_on: share of online chunk starts at the success stage")
+    axs[1].set_ylabel("% of valid online chunk starts"); axs[1].set_ylim(-2, 62)
+    for ax in axs:
+        ax.set_xlabel("env steps (k)"); ax.set_xlim(0, B / 1e3)
+    axs[0].legend(loc="lower left", fontsize=9)
+    fig.savefig(out / "sampler_floor.png", dpi=130, facecolor="white")
+    print(out / "sampler_floor.png")
