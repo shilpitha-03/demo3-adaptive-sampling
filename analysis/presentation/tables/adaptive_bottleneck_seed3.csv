@@ -1,0 +1,59 @@
+step,top,bottleneck,match,phase
+16000,2,1,False,before >5%
+20800,1,0,False,before >5%
+25600,1,0,False,before >5%
+30400,1,0,False,before >5%
+35200,1,1,True,before >5%
+40000,1,1,True,before >5%
+46400,2,0,False,before >5%
+51200,1,0,False,before >5%
+56000,1,1,True,before >5%
+60800,2,1,False,before >5%
+65600,2,2,True,before >5%
+70400,2,1,False,before >5%
+75200,2,1,False,before >5%
+80000,2,2,True,before >5%
+86400,2,2,True,before >5%
+91200,2,2,True,before >5%
+96000,2,2,True,before >5%
+100800,2,2,True,before >5%
+105600,2,2,True,5% to 50%
+110400,2,2,True,5% to 50%
+115200,2,2,True,5% to 50%
+120000,2,2,True,5% to 50%
+126400,2,2,True,5% to 50%
+131200,2,2,True,5% to 50%
+136000,2,2,True,5% to 50%
+140800,2,2,True,5% to 50%
+145600,2,2,True,5% to 50%
+150400,2,2,True,5% to 50%
+155200,2,2,True,5% to 50%
+160000,2,2,True,5% to 50%
+166400,2,2,True,5% to 50%
+171200,2,2,True,after 50%
+176000,2,2,True,after 50%
+180800,2,2,True,after 50%
+185600,2,2,True,after 50%
+190400,2,2,True,after 50%
+195200,2,2,True,after 50%
+200000,2,2,True,after 50%
+206400,2,2,True,after 50%
+211200,2,2,True,after 50%
+216000,2,2,True,after 50%
+220800,2,2,True,after 50%
+225600,2,2,True,after 50%
+230400,2,2,True,after 50%
+235200,2,2,True,after 50%
+240000,2,2,True,after 50%
+246400,2,2,True,after 50%
+251200,2,2,True,after 50%
+256000,2,2,True,after 50%
+260800,2,2,True,after 50%
+265600,2,1,False,after 50%
+270400,2,2,True,after 50%
+275200,2,1,False,after 50%
+280000,2,2,True,after 50%
+286400,2,2,True,after 50%
+291200,2,2,True,after 50%
+296000,2,0,False,after 50%
+300016,2,2,True,after 50%
