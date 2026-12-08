@@ -31,6 +31,7 @@ Each figure is in [figures/](figures/) as both PNG and PDF.
 | `fig4_test200` | 200-episode test of each 300k checkpoint on the same 200 layouts, all 15 seeds | On the held-out test, floor's 300k checkpoints succeed less often than baseline's (70.4% vs 76.8%, −6.4 pts [−10.7, −2.1]), and fixed is in between (73.4%, −3.4 pts [−6.7, +0.2]). Floor's checkpoints were trained on different hardware (see caveats). |
 | `fig5_reward_model_by_stage` | Learned dense reward on the agent's own eval states, stages 0–2 (stage 3 is a constant 2.0) | The reward model's output per stage looks the same in all three arms, so the arms' differences don't come from different reward signals. |
 | `fig6_value_on_demos` | Predicted value V(s) on the 25 demo episodes by demo stage, at the 50k–300k checkpoints | As predicted, fixed's value at success states dips and recovers later than the other arms: −0.8 vs baseline at 100k and 150k, shrinking to −0.2 by 300k. Floor tracks baseline. |
+| `fig7_stage_success` | Share of episodes reaching each stage: eval episodes over training (3 panels) and the 200-episode test at 300k (bars). Made by `stage_success.py`; full table in [stage_success.md](stage_success.md) | Floor did not raise stage-wise (subtask) success: over training it matches baseline at every stage, and on the 200-episode test it is slightly lower at every stage (stage 2: −4.1 pts [−7.3, −1.0]; stage 3: −6.1 [−10.5, −1.9]). Fixed is behind baseline at every stage during training. |
 
 ## Tables
 
@@ -89,6 +90,7 @@ CUDA_VISIBLE_DEVICES="" python analysis/presentation/value_anchor.py analysis/pr
 
 # figures and tables:
 python analysis/presentation/make_presentation.py
+python analysis/presentation/stage_success.py   # stage-wise success (fig 7)
 ```
 
 The floor checkpoints are in the GitHub releases `ckpt-adaptive-seed<N>-runpod`.
